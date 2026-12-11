@@ -72,7 +72,8 @@ class Settings:
     scanlines: bool
     show_empty_systems: bool
     swap_ab: bool
-    release_display_on_launch: bool
+    release_display_on_launch: str  # auto | true | false
+    player_select: str
     power: dict[str, str]
     systems: list[System]
 
@@ -92,6 +93,12 @@ def parse_color(value: str) -> tuple[int, int, int]:
     if len(s) != 6:
         raise ConfigError(f"bad color {value!r}, expected #rrggbb")
     return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
+
+
+def _choice(value, allowed, key):
+    if value not in allowed:
+        raise ConfigError(f"{key} must be one of {', '.join(allowed)}, not {value!r}")
+    return value
 
 
 def load(user_file: Path | None = None) -> Settings:
@@ -138,12 +145,14 @@ def build(raw: dict) -> Settings:
 
     return Settings(
         roms_root=roms_root,
-        core_dir=s.get("core_dir", ""),
+        core_dir=str(Path(s["core_dir"]).expanduser()) if s.get("core_dir") else "",
         fullscreen=bool(s.get("fullscreen", True)),
         scanlines=bool(s.get("scanlines", True)),
         show_empty_systems=bool(s.get("show_empty_systems", True)),
         swap_ab=bool(s.get("swap_ab", False)),
-        release_display_on_launch=bool(s.get("release_display_on_launch", True)),
+        release_display_on_launch=_choice(str(s.get("release_display_on_launch", "auto")).lower(),
+                                          ("auto", "true", "false"), "release_display_on_launch"),
+        player_select=_choice(s.get("player_select", "auto"), ("auto", "always", "never"), "player_select"),
         power=dict(s.get("power", {})),
         systems=systems,
     )

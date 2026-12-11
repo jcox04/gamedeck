@@ -15,12 +15,17 @@
 
 [settings]
 roms_root = "~/roms"
-core_dir = "/usr/lib/aarch64-linux-gnu/libretro"
+core_dir = "~/.config/retroarch/cores"   # filled by scripts/install_emulators.sh
 fullscreen = true
 scanlines = true
 show_empty_systems = true
 swap_ab = false          # true = Nintendo-style (east button confirms)
-release_display_on_launch = true
+# Close GameDeck's window while a game runs. "auto" does this only without a
+# desktop (console/KMS mode, where the emulator needs the screen to itself).
+release_display_on_launch = "auto"
+# Player/controller order screen before a game starts:
+#   auto = when 2+ controllers are connected, always, never (X on a game still opens it)
+player_select = "auto"
 
 [settings.power]
 reboot = "sudo systemctl reboot"
@@ -29,6 +34,9 @@ shutdown = "sudo systemctl poweroff"
 [emulators.retroarch]
 command = "retroarch --fullscreen -L {core_dir}/{core}_libretro.so {rom}"
 
+# Standalone alternatives. Point a system at one with e.g.
+#   [systems.gamecube]
+#   emulator = "dolphin"
 [emulators.dolphin]
 command = "dolphin-emu --batch --exec={rom}"
 
@@ -140,7 +148,8 @@ year = 2000
 color = "#3a5bff"
 folder = "ps2"
 extensions = [".chd", ".iso", ".cso", ".bin"]
-emulator = "play"
+emulator = "retroarch"
+core = "play"
 
 [systems.gamecube]
 name = "Nintendo GameCube"
@@ -150,7 +159,8 @@ year = 2001
 color = "#7b4dff"
 folder = "gamecube"
 extensions = [".rvz", ".iso", ".gcm", ".gcz", ".ciso"]
-emulator = "dolphin"
+emulator = "retroarch"
+core = "dolphin"
 
 [systems.wii]
 name = "Nintendo Wii"
@@ -160,7 +170,8 @@ year = 2006
 color = "#38e8ff"
 folder = "wii"
 extensions = [".rvz", ".wbfs", ".iso", ".wad"]
-emulator = "dolphin"
+emulator = "retroarch"
+core = "dolphin"
 
 [systems.gb]
 name = "Game Boy"
@@ -214,7 +225,8 @@ year = 2011
 color = "#ff3df0"
 folder = "3ds"
 extensions = [".3ds", ".cci", ".cxi", ".cia", ".3dsx"]
-emulator = "azahar"
+emulator = "retroarch"
+core = "citra"
 
 [systems.psp]
 name = "PlayStation Portable"
@@ -224,4 +236,5 @@ year = 2004
 color = "#20e0c0"
 folder = "psp"
 extensions = [".iso", ".cso", ".chd", ".pbp"]
-emulator = "ppsspp"
+emulator = "retroarch"
+core = "ppsspp"

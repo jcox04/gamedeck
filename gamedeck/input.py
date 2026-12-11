@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import enum
 import logging
+from dataclasses import dataclass
 
 import pygame
 from pygame._sdl2 import controller as sdl_controller
@@ -29,6 +30,7 @@ class Action(enum.Enum):
     BACK = "back"
     SEARCH = "search"
     MENU = "menu"
+    PLAYERS = "players"
     PREV_LETTER = "prev_letter"
     NEXT_LETTER = "next_letter"
     QUIT = "quit"
@@ -48,10 +50,19 @@ KEYS = {
     pygame.K_TAB: Action.SEARCH,
     pygame.K_SLASH: Action.SEARCH,
     pygame.K_F1: Action.MENU,
+    pygame.K_F2: Action.PLAYERS,
     pygame.K_PAGEUP: Action.PREV_LETTER,
     pygame.K_PAGEDOWN: Action.NEXT_LETTER,
     pygame.K_F12: Action.QUIT,
 }
+
+
+@dataclass(frozen=True)
+class Device:
+    iid: int     # SDL instance id (stable while plugged in)
+    index: int   # SDL device index (what RetroArch's sdl2 driver numbers by)
+    name: str
+    guid: str
 
 
 class Input:
@@ -89,6 +100,27 @@ class Input:
     @property
     def device_count(self) -> int:
         return len(self._controllers) + len(self._joysticks)
+
+    def devices(self) -> list[Device]:
+        """Connected pads in SDL device-index order."""
+        out = []
+        for i in range(pygame.joystick.get_count()):
+            try:
+                j = pygame.joystick.Joystick(i)
+                out.append(Device(j.get_instance_id(), i, j.get_name(), j.get_guid()))
+            except pygame.error:
+                continue
+        return out
+
+    def button_press(self, ev: pygame.event.Event) -> tuple[int, Action] | None:
+        """(instance id, action) for a pad button press, so screens can tell pads apart."""
+        if ev.type == pygame.CONTROLLERBUTTONDOWN:
+            a = self._controller_button(ev.button)
+        elif ev.type == pygame.JOYBUTTONDOWN and ev.instance_id in self._joysticks:
+            a = self._generic_button(ev.button)
+        else:
+            return None
+        return (ev.instance_id, a) if a else None
 
     def reset(self) -> None:
         """Forget held buttons (after returning from an emulator)."""
@@ -180,7 +212,7 @@ class Input:
             accept: Action.ACCEPT,
             back: Action.BACK,
             pygame.CONTROLLER_BUTTON_Y: Action.SEARCH,
-            pygame.CONTROLLER_BUTTON_X: Action.SEARCH,
+            pygame.CONTROLLER_BUTTON_X: Action.PLAYERS,
             pygame.CONTROLLER_BUTTON_START: Action.MENU,
             pygame.CONTROLLER_BUTTON_BACK: Action.MENU,
             pygame.CONTROLLER_BUTTON_LEFTSHOULDER: Action.PREV_LETTER,
@@ -189,7 +221,7 @@ class Input:
 
     def _generic_button(self, b: int) -> Action | None:
         # Typical cheap USB SNES-style pad layout.
-        mapping = {0: Action.SEARCH, 1: Action.ACCEPT, 2: Action.BACK, 3: Action.SEARCH,
+        mapping = {0: Action.PLAYERS, 1: Action.ACCEPT, 2: Action.BACK, 3: Action.SEARCH,
                    4: Action.PREV_LETTER, 5: Action.NEXT_LETTER, 8: Action.MENU, 9: Action.MENU}
         a = mapping.get(b)
         if self.swap_ab and a in (Action.ACCEPT, Action.BACK):

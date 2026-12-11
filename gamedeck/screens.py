@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Callable
 import pygame
 
 from . import theme as T
-from .input import Action
+from .input import Action, Device
 from .library import Game, search
 
 if TYPE_CHECKING:
@@ -144,7 +144,7 @@ class SystemScreen(Screen):
             glow = sys.color if dist < 0.5 else None
             f.draw(surf, sys.short, size, T.WHITE if dist < 0.5 else T.DIM, (cx, cy - 8), "center", glow)
             count = len(app.library.games(sys))
-            f.draw(surf, f"{count} GAMES" if count else "EMPTY", 8,
+            f.draw(surf, f"{count} GAME{'S' if count != 1 else ''}" if count else "EMPTY", 8,
                    T.YELLOW if count else T.DIM, (cx, cy + 22), "center")
 
         sys = self.current
@@ -249,7 +249,10 @@ class GameScreen(Screen):
             self._jump_letter(1)
         elif a == Action.ACCEPT:
             self._remember()
-            self.app.launch(self.system, self.view[self.sel])
+            self.app.start_game(self.system, self.view[self.sel])
+        elif a == Action.PLAYERS:
+            self._remember()
+            self.app.push(PlayerScreen(self.app, self.system, self.view[self.sel]))
         self._remember()
 
     def update(self, dt):
@@ -285,7 +288,9 @@ class GameScreen(Screen):
         T.panel(surf, (8, 6, T.W - 16, 38), sys.color)
         f.draw(surf, sys.short, 16, T.WHITE, (18, 12), glow=sys.color)
         f.draw(surf, sys.name.upper(), 8, T.CYAN, (18, 32))
-        right = f"{len(self.view)} / {len(self.games)} GAMES" if self.query else f"{len(self.games)} GAMES"
+        plural = "S" if len(self.games) != 1 else ""
+        right = (f"{len(self.view)} / {len(self.games)} GAME{plural}" if self.query
+                 else f"{len(self.games)} GAME{plural}")
         f.draw(surf, right, 8, T.YELLOW, (T.W - 18, 14), "topright")
         if self.query:
             f.draw(surf, f.fit(f'SEARCH: "{self.query}"', 8, 280), 8, T.PINK, (T.W - 18, 30), "topright")
@@ -349,7 +354,7 @@ class GameScreen(Screen):
             f.draw(surf, f"{self.sel + 1} / {len(self.view)}", 8, T.YELLOW,
                    (INFO.centerx, INFO.bottom - 16), "midtop")
 
-        draw_hints(self, surf, [("A", "PLAY"), ("B", "BACK"), ("Y", "SEARCH"), ("L/R", "A-Z")])
+        draw_hints(self, surf, [("A", "PLAY"), ("X", "PLAYERS"), ("Y", "SEARCH"), ("L/R", "A-Z"), ("B", "BACK")])
 
 
 # ---------------------------------------------------------------------------
@@ -472,6 +477,109 @@ class SearchScreen(Screen):
                 pygame.draw.rect(surf, accent if on else T.mix(accent, T.PANEL, 0.75), rect, 0 if on else 1)
                 f.draw(surf, k, 8, T.BG_TOP if on else T.WHITE, (rect.centerx, rect.centery + 1), "center")
         draw_hints(self, surf, [("A", "TYPE"), ("B", "DELETE"), ("Y", "SPACE"), ("START", "DONE")])
+
+
+# ---------------------------------------------------------------------------
+MAX_PLAYERS = 4
+
+
+class PlayerScreen(Screen):
+    """Each player presses A on their own controller to take the next slot."""
+
+    overlay = True
+
+    def __init__(self, app: "App", system: "System", game: Game):
+        super().__init__(app)
+        self.system, self.game = system, game
+        self.slots: list[Device] = app.saved_players(system)[:MAX_PLAYERS]
+
+    @property
+    def accent(self):
+        return self.system.color
+
+    def _sync(self):
+        live = {d.iid: d for d in self.app.input.devices()}
+        self.slots = [live[d.iid] for d in self.slots if d.iid in live]
+
+    def event(self, ev):
+        if ev.type in (pygame.CONTROLLERBUTTONDOWN, pygame.CONTROLLERBUTTONUP,
+                       pygame.JOYBUTTONDOWN, pygame.JOYBUTTONUP):
+            press = self.app.input.button_press(ev)
+            if press:
+                self._pad(*press)
+            return True  # pads are handled here, per device
+        return False
+
+    def _pad(self, iid: int, a: Action):
+        self._sync()
+        joined = next((d for d in self.slots if d.iid == iid), None)
+        if a == Action.ACCEPT and not joined and len(self.slots) < MAX_PLAYERS:
+            dev = next((d for d in self.app.input.devices() if d.iid == iid), None)
+            if dev:
+                self.slots.append(dev)
+        elif a == Action.BACK:
+            if joined:
+                self.slots.remove(joined)
+            else:
+                self.app.pop()
+        elif a == Action.MENU:
+            self._play()
+
+    def action(self, a):  # keyboard
+        if a in (Action.ACCEPT, Action.MENU):
+            self._play()
+        elif a == Action.BACK:
+            self.app.pop()
+
+    def _play(self):
+        self._sync()
+        self.app.pop()
+        self.app.launch(self.system, self.game, self.slots)
+
+    def update(self, dt):
+        self._sync()
+
+    def draw(self, surf):
+        f, accent = self.app.fonts, self.accent
+        shade = pygame.Surface((T.W, T.H), pygame.SRCALPHA)
+        shade.fill((0, 0, 0, 160))
+        surf.blit(shade, (0, 0))
+        box = pygame.Rect(40, 50, T.W - 80, 250)
+        T.panel(surf, box, accent, 245)
+        f.draw(surf, "PLAYERS", 16, T.WHITE, (box.centerx, box.top + 12), "midtop", accent)
+        f.draw(surf, f.fit(self.game.title.upper(), 8, box.width - 30), 8, T.YELLOW,
+               (box.centerx, box.top + 36), "midtop")
+
+        devices = self.app.input.devices()
+        cw, gap = 118, 10
+        x0 = box.centerx - (MAX_PLAYERS * cw + (MAX_PLAYERS - 1) * gap) // 2
+        blink = (pygame.time.get_ticks() // 400) % 2
+        for i in range(MAX_PLAYERS):
+            r = pygame.Rect(x0 + i * (cw + gap), box.top + 58, cw, 110)
+            dev = self.slots[i] if i < len(self.slots) else None
+            col = accent if dev else T.mix(accent, T.PANEL, 0.65)
+            T.panel(surf, r, col, 255)
+            f.draw(surf, f"P{i + 1}", 16, T.WHITE if dev else T.DIM, (r.centerx, r.top + 12), "midtop",
+                   accent if dev else None)
+            if dev:
+                for j, line in enumerate(f.wrap(dev.name, 8, cw - 12, 4)):
+                    f.draw(surf, line, 8, T.CYAN, (r.centerx, r.top + 42 + j * 12), "midtop")
+            elif i == len(self.slots) and len(devices) > len(self.slots):
+                if blink:
+                    f.draw(surf, "PRESS A", 8, T.YELLOW, (r.centerx, r.top + 58), "midtop")
+            else:
+                f.draw(surf, "--", 8, T.DIM, (r.centerx, r.top + 58), "midtop")
+
+        if not devices:
+            msg = "NO CONTROLLERS FOUND - ENTER PLAYS WITH KEYBOARD"
+        elif not self.slots:
+            msg = "START NOW = CONTROLLERS IN DEFAULT ORDER"
+        else:
+            msg = f"{len(devices)} CONTROLLER{'S' if len(devices) != 1 else ''} CONNECTED"
+        f.draw(surf, msg, 8, T.CYAN, (box.centerx, box.bottom - 54), "midtop")
+        f.draw(surf, "IN GAME: HOLD START+SELECT TO QUIT   L3+R3 FOR MENU", 8, T.DIM,
+               (box.centerx, box.bottom - 34), "midtop")
+        draw_hints(self, surf, [("A", "JOIN"), ("B", "LEAVE"), ("START", "PLAY")])
 
 
 # ---------------------------------------------------------------------------
