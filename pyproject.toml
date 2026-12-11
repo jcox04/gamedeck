@@ -1,0 +1,18 @@
+[project]
+name = "gamedeck"
+version = "0.1.0"
+description = "Retro 80s console frontend for emulators on the Raspberry Pi"
+requires-python = ">=3.11"
+dependencies = ["pygame>=2.1"]
+
+[project.scripts]
+gamedeck = "gamedeck.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["gamedeck*"]
+
+[tool.setuptools.package-data]
+gamedeck = ["data/*.toml", "data/fonts/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
