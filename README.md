@@ -70,6 +70,22 @@ In a game: **hold Start+Select to quit** back to GameDeck, and press **L3+R3**
 (both sticks) for the RetroArch menu. Both are set by
 `scripts/install_emulators.sh`.
 
+The keyboard also works in games, at the same time as any controllers.
+It always plays as player 1 (RetroArch defaults):
+
+| Keyboard | Controller button |
+|---|---|
+| Arrows | D-pad |
+| X / Z | A / B |
+| S / A | X / Y |
+| Q / W | L / R |
+| Enter / Right Shift | Start / Select |
+| Esc | Quit to GameDeck |
+| F1 | RetroArch menu |
+
+To change these keys: RetroArch menu (F1), then Settings, Input, RetroArch
+Controls, Port 1 Controls.
+
 ### Players and controller setup
 
 - **A** on a game starts it straight away. Controllers keep the order last
