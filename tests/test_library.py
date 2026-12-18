@@ -51,3 +51,11 @@ def test_search_all_words_any_order(tmp_path):
     assert [g.title for g in search(games, "mario")] == ["Mario Kart", "Super Mario World"]
     assert [g.title for g in search(games, "world SUPER")] == ["Super Mario World"]
     assert len(search(games, "  ")) == 3
+
+
+def test_psp_eboot_named_after_folder(tmp_path):
+    (tmp_path / "CrossCraft-Classic").mkdir()
+    (tmp_path / "CrossCraft-Classic" / "EBOOT.PBP").touch()
+    (tmp_path / "Other Game.pbp").touch()
+    games = scan_system(make_system(tmp_path, [".pbp"]))
+    assert [g.title for g in games] == ["CrossCraft-Classic", "Other Game"]

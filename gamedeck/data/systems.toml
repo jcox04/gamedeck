@@ -225,7 +225,7 @@ maker = "Nintendo"
 year = 2006
 color = "#38e8ff"
 folder = "wii"
-extensions = [".rvz", ".wbfs", ".iso", ".wad"]
+extensions = [".rvz", ".wbfs", ".iso", ".wad", ".dol"]
 emulator = "retroarch"
 core = "dolphin"
 

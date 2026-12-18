@@ -31,6 +31,13 @@ class Game:
         return c if c.isalpha() else "#"
 
 
+def _title_stem(path: Path) -> str:
+    """PSP homebrew is always <Game>/EBOOT.PBP: name it after the folder."""
+    if path.stem.lower() == "eboot":
+        return path.parent.name
+    return path.stem
+
+
 def clean_title(stem: str) -> str:
     """'Super Mario Bros. 3 (USA) (Rev 1) [!]' -> 'Super Mario Bros. 3'."""
     title = _SPACES.sub(" ", _TAGS.sub("", stem)).strip()
@@ -86,7 +93,7 @@ def scan_system(system: System) -> list[Game]:
     for p in found:
         if p.suffix.lower() in _PLAYLISTS + _CUESHEETS:
             hidden |= _referenced_files(p)
-    games = [Game(p, clean_title(p.stem)) for p in found if p.resolve() not in hidden]
+    games = [Game(p, clean_title(_title_stem(p))) for p in found if p.resolve() not in hidden]
 
     # Keep same-titled entries distinguishable (regions, revisions).
     counts: dict[str, int] = {}
