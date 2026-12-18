@@ -9,6 +9,16 @@ import sys
 from pathlib import Path
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+# SDL hints (read from the environment, so set before pygame starts):
+# keep the fullscreen window when an emulator takes focus, keep reading pads
+# while it runs, and don't expose Android's accelerometer as a joystick
+# (tilting the phone would otherwise move the menu cursor).
+for _hint, _value in (
+    ("SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS", "0"),
+    ("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1"),
+    ("SDL_ACCELEROMETER_AS_JOYSTICK", "0"),
+):
+    os.environ.setdefault(_hint, _value)
 
 from . import config  # noqa: E402
 from .demo import make_demo_roms  # noqa: E402

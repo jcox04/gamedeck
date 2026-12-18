@@ -71,3 +71,17 @@ def test_intent_launch_writes_cfg_and_starts(tmp_path, monkeypatch):
     fake.start = lambda spec: (_ for _ in ()).throw(RuntimeError("Emulator app not installed: p"))
     result = launcher.launch(sys_, tmp_path / "a.nes", "")
     assert not result.ok and "not installed" in result.message
+
+
+def test_android_overlay_default_and_kept(tmp_path):
+    from gamedeck.launcher import android_retroarch_settings
+
+    cfg = tmp_path / "retroarch.cfg"
+    cfg.write_text('input_overlay = ""\n', encoding="utf-8")
+    v = android_retroarch_settings(cfg, "com.retroarch.aarch64")
+    assert v["input_overlay"] == (
+        "/data/user/0/com.retroarch.aarch64/overlays/gamepads/neo-retropad/neo-retropad.cfg")
+    assert v["input_overlay_enable"] == "true"
+
+    cfg.write_text('input_overlay = "/sdcard/my/pad.cfg"\n', encoding="utf-8")
+    assert "input_overlay" not in android_retroarch_settings(cfg, "com.retroarch.aarch64")

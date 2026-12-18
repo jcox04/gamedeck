@@ -70,6 +70,11 @@ class Device:
     guid: str
 
 
+def is_sensor(name: str) -> bool:
+    """Phone motion sensors some SDL builds list as joysticks."""
+    return "accelerometer" in name.lower()
+
+
 class Input:
     def __init__(self, swap_ab: bool = False):
         self.swap_ab = swap_ab
@@ -87,6 +92,8 @@ class Input:
     # -- device management -------------------------------------------------
     def _open(self, index: int) -> None:
         try:
+            if is_sensor(pygame.joystick.Joystick(index).get_name()):
+                return
             if sdl_controller and sdl_controller.is_controller(index):
                 c = sdl_controller.Controller(index)
                 iid = c.as_joystick().get_instance_id()
@@ -113,6 +120,8 @@ class Input:
         for i in range(pygame.joystick.get_count()):
             try:
                 j = pygame.joystick.Joystick(i)
+                if is_sensor(j.get_name()):
+                    continue
                 out.append(Device(j.get_instance_id(), i, j.get_name(), j.get_guid()))
             except pygame.error:
                 continue

@@ -56,6 +56,32 @@ ANDROID_RETROARCH_SETTINGS = {
 }
 
 
+def cfg_value(path: Path, key: str) -> str | None:
+    """A key's value from a RetroArch-style cfg file, or None if unset."""
+    if not path.exists():
+        return None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        k, sep, v = line.partition("=")
+        if sep and k.strip() == key:
+            return v.strip().strip('"')
+    return None
+
+
+def android_retroarch_settings(cfg: Path, package: str | None) -> dict[str, str]:
+    """ANDROID_RETROARCH_SETTINGS plus the touch gamepad, unless one is chosen.
+
+    A config RetroArch didn't create has no overlay file set, so the touch
+    controls stay hidden even with input_overlay_enable on. Point it at the
+    neo-retropad RetroArch unpacks into its app data on first run.
+    """
+    values = dict(ANDROID_RETROARCH_SETTINGS)
+    if package and not cfg_value(cfg, "input_overlay"):
+        overlays = f"/data/user/0/{package}/overlays"
+        values["overlay_directory"] = overlays
+        values["input_overlay"] = f"{overlays}/gamepads/neo-retropad/neo-retropad.cfg"
+    return values
+
+
 def update_cfg(path: Path, values: dict[str, str]) -> None:
     """Set keys in a RetroArch-style cfg file, keeping everything else."""
     lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
@@ -78,7 +104,7 @@ def launch_intent(system: System, rom: Path) -> LaunchResult:
         spec = system.build_intent(rom)
         cfg = spec.get("extras", {}).get("CONFIGFILE")
         if cfg:
-            update_cfg(Path(cfg), ANDROID_RETROARCH_SETTINGS)
+            update_cfg(Path(cfg), android_retroarch_settings(Path(cfg), spec.get("package")))
         android.start(spec)
     except Exception as e:  # noqa: BLE001 - shown to the user as a toast
         log.warning("launch failed: %s", e)
