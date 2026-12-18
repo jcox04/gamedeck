@@ -1,7 +1,8 @@
 # Local override of python-for-android's pygame recipe (MIT, kivy/python-for-android).
 # Upstream still builds pygame 2.1.0, whose pre-generated Cython C no longer
 # compiles against the Python 3.14 p4a now ships. pygame 2.6.1 generates its
-# Cython sources during the build, so it needs a current Cython in hostpython.
+# Cython sources during the build, so it needs a current Cython in hostpython,
+# plus cython3.patch for the one construct newer Cython rejects.
 from os.path import join
 
 from pythonforandroid.recipe import CompiledComponentsPythonRecipe
@@ -26,6 +27,7 @@ class Pygame2Recipe(CompiledComponentsPythonRecipe):
     depends = ['sdl2', 'sdl2_image', 'sdl2_mixer', 'sdl2_ttf', 'setuptools', 'jpeg', 'png']
     call_hostpython_via_targetpython = False  # Due to setuptools
     hostpython_prerequisites = ['setuptools', 'cython>=3.1']
+    patches = ['cython3.patch']
     install_in_hostpython = False
 
     def prebuild_arch(self, arch):
