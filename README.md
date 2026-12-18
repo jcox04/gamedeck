@@ -104,6 +104,49 @@ GameDeck passes the order to RetroArch for that launch only (an
 `--appendconfig` file setting `input_playerN_joypad_index`, using the sdl2
 joypad driver so the numbering matches).
 
+## Android
+
+GameDeck also runs on Android phones and tablets (Android 8+, 64-bit), with a
+USB controller or touch.
+
+1. **Install the APK.** Every push to `main` builds one: open the latest run
+   under the repo's Actions tab and download the `gamedeck-apk` artifact.
+2. **Install RetroArch** from retroarch.com (the "aarch64" build, package
+   `com.retroarch.aarch64`). Give it "All files access" in Android settings.
+   In RetroArch: Main Menu > Online Updater > Core Downloader, and download the
+   cores for your systems (fceumm, snes9x, genesis_plus_gx, mupen64plus_next,
+   pcsx_rearmed, flycast, gambatte, mgba, melondsds, ppsspp, ...).
+3. **Open GameDeck** and allow "All files access" when asked. It creates
+   `Internal storage/ROMs/<folder>/` for every system (same folder names as
+   the table above). Copy your games there, then Menu > Rescan Games.
+
+Touch: swipe the system carousel, tap a system to open it, tap a game to
+select it and tap again to play, drag the list to scroll, and tap any button
+hint along the bottom. Android's back gesture works as B.
+
+In games, RetroArch shows an on-screen gamepad that hides itself when a
+controller is plugged in. GameDeck turns this on in its own RetroArch config,
+`Internal storage/GameDeck/retroarch.cfg`, along with hold Start+Select to
+quit.
+
+Overrides go in `Internal storage/GameDeck/config.toml`. Android-only values
+sit in `android` sub-tables, for example to use the Play Store RetroArch or
+standalone Dolphin for GameCube:
+
+```toml
+[settings.android]
+retroarch_package = "com.retroarch"
+
+[systems.gamecube.android]
+emulator = "dolphin"
+```
+
+Standalone Dolphin, PPSSPP, Azahar and NetherSX2 are defined but not the
+default yet, since their launch details still need confirming on a device.
+
+The APK is built with Buildozer (python-for-android); see `buildozer.spec` and
+`.github/workflows/ci.yml`. It needs x86_64 Linux, so build in CI or WSL.
+
 ## Configuration and adding systems
 
 Put overrides in `~/.config/gamedeck/config.toml`. It uses the same layout as
@@ -164,6 +207,7 @@ in `last_launch.log`.
 - [x] System carousel, game list, search, menu, launcher, config-driven systems
 - [x] Emulator/core install script for the target Pi
 - [x] Player / controller order screen
+- [x] Android build with touch controls
 - [ ] Boot straight into GameDeck (systemd / autologin)
 - [ ] Favorites and recently played
 - [ ] Per-game emulator overrides

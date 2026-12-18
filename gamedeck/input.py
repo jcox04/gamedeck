@@ -12,7 +12,11 @@ import logging
 from dataclasses import dataclass
 
 import pygame
-from pygame._sdl2 import controller as sdl_controller
+
+try:
+    from pygame._sdl2 import controller as sdl_controller
+except ImportError:  # older pygame builds (e.g. some Android ones)
+    sdl_controller = None
 
 log = logging.getLogger(__name__)
 
@@ -47,6 +51,7 @@ KEYS = {
     pygame.K_KP_ENTER: Action.ACCEPT,
     pygame.K_ESCAPE: Action.BACK,
     pygame.K_BACKSPACE: Action.BACK,
+    pygame.K_AC_BACK: Action.BACK,  # Android back button / gesture
     pygame.K_TAB: Action.SEARCH,
     pygame.K_SLASH: Action.SEARCH,
     pygame.K_F1: Action.MENU,
@@ -75,13 +80,14 @@ class Input:
         self._held_source: object = None
         self._held_time = 0.0
         self._next_repeat = 0.0
-        sdl_controller.init()
+        if sdl_controller:
+            sdl_controller.init()
         pygame.joystick.init()
 
     # -- device management -------------------------------------------------
     def _open(self, index: int) -> None:
         try:
-            if sdl_controller.is_controller(index):
+            if sdl_controller and sdl_controller.is_controller(index):
                 c = sdl_controller.Controller(index)
                 iid = c.as_joystick().get_instance_id()
                 self._controllers[iid] = c

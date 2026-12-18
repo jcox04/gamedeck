@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import shlex
 import subprocess
@@ -16,11 +17,14 @@ from . import theme as T
 from .config import Settings, System, state_dir
 from .input import Action, Device, Input
 from .library import Game, Library
+from .platform import IS_ANDROID
 from .screens import Screen, SystemScreen
 
 log = logging.getLogger(__name__)
 
 DEVICE_EVENTS = (pygame.JOYDEVICEADDED, pygame.JOYDEVICEREMOVED)
+POINTER_EVENTS = (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP, pygame.MOUSEMOTION, pygame.MOUSEWHEEL)
+DRAG_START = 6  # pixels (internal resolution) before a press becomes a drag
 
 
 class App:
@@ -28,6 +32,7 @@ class App:
         self.settings = settings
         self.fullscreen = settings.fullscreen and not windowed
         self.headless = headless
+        self.windowed = windowed
         pygame.init()
         self.display: pygame.Surface | None = None
         self._init_display()
@@ -40,7 +45,46 @@ class App:
         self.state = self._load_state()
         self.toasts: list[tuple[str, float]] = []
         self.running = True
+        # Touch / mouse: tappable button hints, and the press being tracked.
+        self.hint_rects: list[tuple[pygame.Rect, Action]] = []
+        self._press_at: tuple[int, int] | None = None
+        self._last_at = (0, 0)
+        self._dragging = False
+        self._needs_storage = False
+        if IS_ANDROID and not headless:
+            self._android_start()
         self.stack: list[Screen] = [SystemScreen(self)]
+
+    # -- android ---------------------------------------------------------------
+    def _android_start(self) -> None:
+        from . import android
+
+        android.setup()
+        if android.has_storage_access():
+            self._make_rom_dirs()
+        else:
+            self._needs_storage = True
+            self.toast("Allow All files access so GameDeck can read your ROMs folder", 8)
+            android.request_storage_access()
+
+    def _on_resume(self) -> None:
+        """Back in front (after a game or a settings page)."""
+        self.input.reset()
+        self._press_at = None
+        if self._needs_storage:
+            from . import android
+
+            if android.has_storage_access():
+                self._needs_storage = False
+                self._make_rom_dirs()
+                self.rescan()
+
+    def _make_rom_dirs(self) -> None:
+        for s in self.settings.systems:
+            try:
+                s.rom_dir.mkdir(parents=True, exist_ok=True)
+            except OSError as e:
+                log.warning("could not create %s: %s", s.rom_dir, e)
 
     # -- display -------------------------------------------------------------
     def _init_display(self) -> None:
@@ -49,12 +93,14 @@ class App:
         if self.headless:
             self.display = pygame.display.set_mode((T.W, T.H))
             return
-        flags = pygame.SCALED | (pygame.FULLSCREEN if self.fullscreen else 0)
+        fullscreen = self.fullscreen or IS_ANDROID
+        flags = pygame.SCALED | (pygame.FULLSCREEN if fullscreen else 0)
         try:
             self.display = pygame.display.set_mode((T.W, T.H), flags, vsync=1)
         except pygame.error:
             self.display = pygame.display.set_mode((T.W, T.H), flags)
-        pygame.mouse.set_visible(False)
+        # A pointer is handy in a desktop window; hide it on the TV and the phone.
+        pygame.mouse.set_visible(self.windowed and not IS_ANDROID)
 
     # -- state ---------------------------------------------------------------
     def _state_file(self):
@@ -183,10 +229,46 @@ class App:
         else:
             self.stack[-1].action(a)
 
+    # -- touch / mouse -----------------------------------------------------------
+    def _pointer(self, ev: pygame.event.Event) -> None:
+        top = self.stack[-1]
+        if ev.type == pygame.MOUSEWHEEL:
+            for _ in range(min(abs(ev.y), 5)):
+                self.dispatch(Action.UP if ev.y > 0 else Action.DOWN)
+        elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+            self._press_at = self._last_at = ev.pos
+            self._dragging = False
+        elif ev.type == pygame.MOUSEMOTION and self._press_at is not None:
+            if not self._dragging and math.dist(ev.pos, self._press_at) > DRAG_START:
+                self._dragging = True
+            if self._dragging:
+                top.drag(ev.pos[0] - self._last_at[0], ev.pos[1] - self._last_at[1])
+            self._last_at = ev.pos
+        elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 1 and self._press_at is not None:
+            if self._dragging:
+                top.drag_end()
+            else:
+                self.tap(ev.pos)
+            self._press_at = None
+            self._dragging = False
+
+    def tap(self, pos: tuple[int, int]) -> None:
+        for rect, action in self.hint_rects:
+            if rect.collidepoint(pos):
+                self.dispatch(action)
+                return
+        self.stack[-1].tap(pos)
+
     def frame(self, dt: float) -> None:
         for ev in pygame.event.get():
             if ev.type == pygame.QUIT:
                 self.running = False
+                continue
+            if ev.type == pygame.APP_DIDENTERFOREGROUND:
+                self._on_resume()
+                continue
+            if ev.type in POINTER_EVENTS:
+                self._pointer(ev)
                 continue
             if ev.type not in DEVICE_EVENTS and self.stack[-1].event(ev):
                 continue
@@ -203,6 +285,7 @@ class App:
     def draw(self) -> None:
         c = self.canvas
         top = self.stack[-1]
+        self.hint_rects = []
         self.backdrop.draw(c, top.accent)
         first = len(self.stack) - 1
         while first > 0 and self.stack[first].overlay:

@@ -11,6 +11,7 @@ import pygame
 from . import theme as T
 from .input import Action, Device
 from .library import Game, search
+from .platform import IS_ANDROID
 
 if TYPE_CHECKING:
     from .app import App
@@ -22,6 +23,8 @@ class Screen:
 
     def __init__(self, app: "App"):
         self.app = app
+        # Tap targets, refilled by draw(): (rect, callback), topmost last.
+        self.hits: list[tuple[pygame.Rect, Callable[[], None]]] = []
 
     @property
     def accent(self):
@@ -33,22 +36,39 @@ class Screen:
     def update(self, dt: float) -> None: ...
     def draw(self, surf: pygame.Surface) -> None: ...
 
+    # -- touch / mouse ---------------------------------------------------------
+    def tap(self, pos: tuple[int, int]) -> None:
+        for rect, callback in reversed(self.hits):
+            if rect.collidepoint(pos):
+                callback()
+                return
 
-def draw_hints(owner: Screen, surf, hints: list[tuple[str, str]]):
-    """Button legend along the bottom; only the top-most screen shows one."""
+    def drag(self, dx: float, dy: float) -> None: ...
+    def drag_end(self) -> None: ...
+
+
+Hint = tuple[str, str, "Action | None"]
+
+
+def draw_hints(owner: Screen, surf, hints: list[Hint]):
+    """Button legend along the bottom; only the top-most screen shows one.
+    Each hint with an action is also a touch button."""
     app = owner.app
     if app.stack[-1] is not owner:
         return
     f = app.fonts
-    widths = [f.font(8).size(b)[0] + 8 + 6 + f.font(8).size(l)[0] for b, l in hints]
+    widths = [f.font(8).size(b)[0] + 8 + 6 + f.font(8).size(l)[0] for b, l, _ in hints]
     x = (T.W - (sum(widths) + 18 * (len(hints) - 1))) // 2
     y = T.H - 18
-    for (button, label), w in zip(hints, widths):
+    for (button, label, action), w in zip(hints, widths):
         bw = f.font(8).size(button)[0] + 8
         r = pygame.Rect(x, y - 2, bw, 13)
         pygame.draw.rect(surf, T.CYAN, r, border_radius=3)
         f.draw(surf, button, 8, T.BG_TOP, (r.centerx, r.centery + 1), "center")
         f.draw(surf, label, 8, T.WHITE, (r.right + 6, y + 1))
+        if action is not None:
+            # Generous touch target: the whole badge + label, extra height.
+            app.hint_rects.append((pygame.Rect(x - 6, y - 10, w + 12, 30), action))
         x += w + 18
 
 
@@ -79,6 +99,7 @@ class SystemScreen(Screen):
         ids = [s.id for s in self.systems]
         self.target = ids.index(last) if last in ids else 0
         self.pos = float(self.target)
+        self.dragging = False
 
     def refresh(self):
         lib = self.app.library
@@ -112,10 +133,28 @@ class SystemScreen(Screen):
             self.app.state["system"] = self.current.id
 
     def update(self, dt):
-        self.pos += (self.target - self.pos) * min(1, dt * 12)
+        if not self.dragging:
+            self.pos += (self.target - self.pos) * min(1, dt * 12)
+
+    def _tap_card(self, i: int):
+        if i == self.target:
+            self.action(Action.ACCEPT)
+        else:
+            self.target = i
+            self.app.state["system"] = self.current.id
+
+    def drag(self, dx, dy):
+        self.dragging = True
+        self.pos -= dx / 175
+
+    def drag_end(self):
+        self.dragging = False
+        self.target = round(self.pos)
+        self.app.state["system"] = self.current.id
 
     def draw(self, surf):
         app, f = self.app, self.app.fonts
+        self.hits = []
         surf.blit(self.title, self.title.get_rect(midtop=(T.W // 2, 14)))
         f.draw(surf, "SELECT A SYSTEM", 8, T.CYAN, (T.W // 2, 56), "midtop")
 
@@ -127,13 +166,14 @@ class SystemScreen(Screen):
             d = i - self.pos
             if abs(d) > 2.6:
                 continue
-            cards.append((abs(d), d, self.systems[i % n]))
-        for dist, d, sys in sorted(cards, key=lambda c: -c[0]):
+            cards.append((abs(d), d, self.systems[i % n], i))
+        for dist, d, sys, i in sorted(cards, key=lambda c: -c[0]):
             t = min(1.0, dist)
             w, h = int(T.lerp(200, 130, t)), int(T.lerp(124, 86, t))
             cx, cy = T.W // 2 + int(d * 175), 136
             r = pygame.Rect(0, 0, w, h)
             r.center = (cx, cy)
+            self.hits.append((r.copy(), lambda i=i: self._tap_card(i)))
             col = sys.color if dist < 0.5 else T.mix(sys.color, T.PANEL, 0.55)
             T.panel(surf, r, col, 235 if dist < 0.5 else 200)
             # cartridge label stripes
@@ -150,11 +190,13 @@ class SystemScreen(Screen):
         sys = self.current
         info = pygame.Rect(70, 232, T.W - 140, 70)
         T.panel(surf, info, sys.color)
+        self.hits.append((info, lambda: self.action(Action.ACCEPT)))
         f.draw(surf, f.fit(sys.name.upper(), 16, info.width - 20), 16, T.WHITE, (info.centerx, info.top + 12), "midtop", sys.color)
         meta = " - ".join(x for x in (sys.maker.upper(), str(sys.year) if sys.year else "") if x)
         f.draw(surf, meta, 8, T.CYAN, (info.centerx, info.top + 38), "midtop")
         f.draw(surf, f"{self.target % n + 1} / {n}", 8, T.DIM, (info.centerx, info.top + 54), "midtop")
-        draw_hints(self, surf, [("<>", "CHOOSE"), ("A", "OPEN"), ("START", "MENU")])
+        draw_hints(self, surf, [("<>", "CHOOSE", None), ("A", "OPEN", Action.ACCEPT),
+                                ("START", "MENU", Action.MENU)])
 
 
 # ---------------------------------------------------------------------------
@@ -173,13 +215,16 @@ class GameScreen(Screen):
         self.view = list(self.games)
         self.sel = 0
         self.top = 0.0
+        self._tt = 0  # where the list is scrolling to (first visible row)
+        self.dragging = False
         self._art: dict[Path, pygame.Surface | None] = {}
         last = app.state.get("games", {}).get(system.id)
         for i, g in enumerate(self.view):
             if str(g.path) == last:
                 self.sel = i
                 break
-        self.top = float(self._top_target())
+        self._center()
+        self.top = float(self._tt)
 
     @property
     def accent(self):
@@ -194,10 +239,24 @@ class GameScreen(Screen):
         self.query = q
         self.view = search(self.games, q)
         self.sel = self.view.index(cur) if cur in self.view else 0
+        self._center()
+
+    def _clamp_top(self, t: float) -> float:
+        return max(0, min(t, len(self.view) - self.rows))
+
+    def _center(self):
+        self._tt = int(self._clamp_top(self.sel - self.rows // 2))
+
+    MARGIN = 2
 
     def _top_target(self) -> int:
-        n, rows = len(self.view), self.rows
-        return max(0, min(self.sel - rows // 2, n - rows))
+        """Scroll only as far as needed to keep the selection in view."""
+        t, rows, m = self._tt, self.rows, self.MARGIN
+        if self.sel < t + m:
+            t = self.sel - m
+        elif self.sel > t + rows - 1 - m:
+            t = self.sel - rows + 1 + m
+        return int(self._clamp_top(t))
 
     def _remember(self):
         if self.view:
@@ -255,8 +314,32 @@ class GameScreen(Screen):
             self.app.push(PlayerScreen(self.app, self.system, self.view[self.sel]))
         self._remember()
 
+    def drag(self, dx, dy):
+        if len(self.view) <= self.rows:
+            return
+        self.dragging = True
+        self.top = self._clamp_top(self.top - dy / ROW_H)
+        self._tt = round(self.top)
+        n, rows, m = len(self.view), self.rows, self.MARGIN
+        lo = self._tt + (m if self._tt > 0 else 0)
+        hi = self._tt + rows - 1 - (m if self._tt + rows < n else 0)
+        self.sel = max(lo, min(self.sel, hi, n - 1))
+
+    def drag_end(self):
+        self.dragging = False
+        self._remember()
+
+    def _tap_row(self, i: int):
+        if i == self.sel:
+            self.action(Action.ACCEPT)
+        else:
+            self.sel = i
+            self._remember()
+
     def update(self, dt):
-        target = self._top_target()
+        if self.dragging:
+            return
+        target = self._tt = self._top_target()
         if abs(target - self.top) > self.rows * 2:
             self.top = float(target)
         self.top += (target - self.top) * min(1, dt * 18)
@@ -284,6 +367,7 @@ class GameScreen(Screen):
 
     def draw(self, surf):
         f, sys = self.app.fonts, self.system
+        self.hits = []
         # Header
         T.panel(surf, (8, 6, T.W - 16, 38), sys.color)
         f.draw(surf, sys.short, 16, T.WHITE, (18, 12), glow=sys.color)
@@ -308,6 +392,9 @@ class GameScreen(Screen):
                 break
             y = inner.top + int((row - frac) * ROW_H)
             g = self.view[i]
+            hit = pygame.Rect(inner.left, y, inner.width - 10, ROW_H).clip(inner)
+            if hit.height:
+                self.hits.append((hit, lambda i=i: self._tap_row(i)))
             if i == self.sel:
                 bar = pygame.Rect(inner.left, y, inner.width - 8, ROW_H - 2)
                 hl = pygame.Surface(bar.size, pygame.SRCALPHA)
@@ -329,8 +416,9 @@ class GameScreen(Screen):
             y = track.top + (track.height - h) * self.sel // max(1, len(self.view) - 1)
             pygame.draw.rect(surf, sys.color, (track.left, y, 3, h))
 
-        # Detail panel
+        # Detail panel (tap it to play)
         T.panel(surf, INFO, sys.color)
+        self.hits.append((INFO, lambda: self.action(Action.ACCEPT)))
         if self.view:
             g = self.view[self.sel]
             y = INFO.top + 10
@@ -354,7 +442,9 @@ class GameScreen(Screen):
             f.draw(surf, f"{self.sel + 1} / {len(self.view)}", 8, T.YELLOW,
                    (INFO.centerx, INFO.bottom - 16), "midtop")
 
-        draw_hints(self, surf, [("A", "PLAY"), ("X", "PLAYERS"), ("Y", "SEARCH"), ("L/R", "A-Z"), ("B", "BACK")])
+        draw_hints(self, surf, [("A", "PLAY", Action.ACCEPT), ("X", "PLAYERS", Action.PLAYERS),
+                                ("Y", "SEARCH", Action.SEARCH), ("L/R", "A-Z", Action.NEXT_LETTER),
+                                ("B", "BACK", Action.BACK)])
 
 
 # ---------------------------------------------------------------------------
@@ -376,7 +466,8 @@ class SearchScreen(Screen):
         self.original = target.query
         self.text = target.query
         self.row, self.col = 0, 0
-        pygame.key.start_text_input()
+        if not IS_ANDROID:  # on a phone this would pop up the system keyboard too
+            pygame.key.start_text_input()
 
     @property
     def accent(self):
@@ -389,7 +480,8 @@ class SearchScreen(Screen):
     def _close(self, keep: bool):
         if not keep:
             self.target.set_query(self.original)
-        pygame.key.stop_text_input()
+        if not IS_ANDROID:
+            pygame.key.stop_text_input()
         self.app.pop()
 
     def _move_row(self, step: int):
@@ -447,8 +539,13 @@ class SearchScreen(Screen):
         elif a == Action.MENU:
             self._close(True)
 
+    def _tap_key(self, row: int, col: int):
+        self.row, self.col = row, col
+        self._press(KEY_ROWS[row][col])
+
     def draw(self, surf):
         f, accent = self.app.fonts, self.accent
+        self.hits = []
         shade = pygame.Surface((T.W, T.H), pygame.SRCALPHA)
         shade.fill((0, 0, 0, 150))
         surf.blit(shade, (0, 0))
@@ -473,10 +570,12 @@ class SearchScreen(Screen):
             x = box.centerx - total // 2
             for c, k in enumerate(keys):
                 rect = pygame.Rect(x + c * (kw + gap), top + r * 24, kw, 20)
+                self.hits.append((rect.inflate(gap, 4), lambda r=r, c=c: self._tap_key(r, c)))
                 on = (r, c) == (self.row, self.col)
                 pygame.draw.rect(surf, accent if on else T.mix(accent, T.PANEL, 0.75), rect, 0 if on else 1)
                 f.draw(surf, k, 8, T.BG_TOP if on else T.WHITE, (rect.centerx, rect.centery + 1), "center")
-        draw_hints(self, surf, [("A", "TYPE"), ("B", "DELETE"), ("Y", "SPACE"), ("START", "DONE")])
+        draw_hints(self, surf, [("A", "TYPE", None), ("B", "DELETE", Action.BACK),
+                                ("Y", "SPACE", Action.SEARCH), ("START", "DONE", Action.MENU)])
 
 
 # ---------------------------------------------------------------------------
@@ -579,7 +678,8 @@ class PlayerScreen(Screen):
         f.draw(surf, msg, 8, T.CYAN, (box.centerx, box.bottom - 54), "midtop")
         f.draw(surf, "IN GAME: HOLD START+SELECT TO QUIT   L3+R3 FOR MENU", 8, T.DIM,
                (box.centerx, box.bottom - 34), "midtop")
-        draw_hints(self, surf, [("A", "JOIN"), ("B", "LEAVE"), ("START", "PLAY")])
+        draw_hints(self, surf, [("A", "JOIN", None), ("B", "CANCEL", Action.BACK),
+                                ("START", "PLAY", Action.MENU)])
 
 
 # ---------------------------------------------------------------------------
@@ -603,8 +703,13 @@ class MenuScreen(Screen):
         elif a in (Action.BACK, Action.MENU):
             self.app.pop()
 
+    def _tap_item(self, i: int):
+        self.sel = i
+        self.action(Action.ACCEPT)
+
     def draw(self, surf):
         f = self.app.fonts
+        self.hits = []
         shade = pygame.Surface((T.W, T.H), pygame.SRCALPHA)
         shade.fill((0, 0, 0, 150))
         surf.blit(shade, (0, 0))
@@ -616,10 +721,12 @@ class MenuScreen(Screen):
         for i, (label, _) in enumerate(self.items):
             y = box.top + 46 + i * 22
             on = i == self.sel
+            self.hits.append((pygame.Rect(box.left + 16, y - 6, box.width - 32, 22),
+                              lambda i=i: self._tap_item(i)))
             if on:
                 pygame.draw.rect(surf, T.PINK, (box.left + 16, y - 4, box.width - 32, 18))
             f.draw(surf, label, 8, T.BG_TOP if on else T.WHITE, (box.centerx, y + 1), "midtop")
-        draw_hints(self, surf, [("A", "SELECT"), ("B", "CLOSE")])
+        draw_hints(self, surf, [("A", "SELECT", Action.ACCEPT), ("B", "CLOSE", Action.BACK)])
 
 
 def main_menu(app: "App") -> MenuScreen:

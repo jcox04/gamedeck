@@ -31,8 +31,34 @@ player_select = "auto"
 reboot = "sudo systemctl reboot"
 shutdown = "sudo systemctl poweroff"
 
+# Overrides used when running on Android.
+[settings.android]
+roms_root = "/storage/emulated/0/ROMs"
+core_dir = ""
+# RetroArch from retroarch.com ("com.retroarch.aarch64"); the Play Store build is "com.retroarch".
+retroarch_package = "com.retroarch.aarch64"
+# GameDeck keeps RetroArch's config here so it can turn on touch controls and
+# the quit combo. RetroArch must have "All files access" to read it.
+retroarch_config = "/storage/emulated/0/GameDeck/retroarch.cfg"
+release_display_on_launch = "false"
+
+[settings.android.power]
+reboot = ""
+shutdown = ""
+
 [emulators.retroarch]
 command = "retroarch --fullscreen -L {core_dir}/{core}_libretro.so {rom}"
+
+# On Android the same emulator names launch the Android apps by intent.
+[emulators.retroarch.android]
+package = "{retroarch_package}"
+activity = "com.retroarch.browser.retroactivity.RetroActivityFuture"
+action = "android.intent.action.MAIN"
+
+[emulators.retroarch.android.extras]
+ROM = "{rom}"
+LIBRETRO = "/data/data/{retroarch_package}/cores/{core}_libretro_android.so"
+CONFIGFILE = "{retroarch_config}"
 
 # Standalone alternatives. Point a system at one with e.g.
 #   [systems.gamecube]
@@ -48,6 +74,36 @@ command = "azahar {rom}"
 
 [emulators.play]
 command = "Play --fullscreen --disc {rom}"
+
+# Standalone Android apps. Not the default for any system yet: their launch
+# details still need checking on a real device. To try one:
+#   [systems.gamecube.android]
+#   emulator = "dolphin"
+[emulators.dolphin.android]
+package = "org.dolphinemu.dolphinemu"
+activity = "org.dolphinemu.dolphinemu.ui.main.MainActivity"
+array_extras = { AutoStartFiles = ["{rom}"] }
+
+[emulators.ppsspp.android]
+package = "org.ppsspp.ppsspp"
+activity = "org.ppsspp.ppsspp.PpssppActivity"
+action = "android.intent.action.VIEW"
+data = "{rom}"
+
+[emulators.azahar.android]
+package = "org.azahar_emu.azahar"
+activity = "org.citra.citra_emu.activities.EmulationActivity"
+action = "android.intent.action.VIEW"
+data = "{rom}"
+
+[emulators.nethersx2]
+command = ""
+
+[emulators.nethersx2.android]
+package = "xyz.aethersx2.android"
+activity = "xyz.aethersx2.android.EmulationActivity"
+extras = { bootPath = "{rom}" }
+flags = ["FLAG_ACTIVITY_CLEAR_TASK", "FLAG_ACTIVITY_CLEAR_TOP"]
 
 # ---------------------------------------------------------------------------
 # Systems appear in the menu in this order. `folder` is relative to roms_root.

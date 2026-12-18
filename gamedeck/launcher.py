@@ -36,9 +36,53 @@ def player_config(joypad_indexes: list[int]) -> str:
     return "\n".join(lines) + "\n"
 
 
+# RetroArch settings GameDeck applies on Android, where it can't pass
+# --appendconfig: touch gamepad that hides when a controller is plugged in,
+# hold Start+Select to quit, L3+R3 for the menu.
+ANDROID_RETROARCH_SETTINGS = {
+    "input_overlay_enable": "true",
+    "input_overlay_hide_when_gamepad_connected": "true",
+    "input_quit_gamepad_combo": "4",
+    "quit_press_twice": "false",
+    "input_menu_toggle_gamepad_combo": "2",
+}
+
+
+def update_cfg(path: Path, values: dict[str, str]) -> None:
+    """Set keys in a RetroArch-style cfg file, keeping everything else."""
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    seen = set()
+    for i, line in enumerate(lines):
+        key = line.split("=", 1)[0].strip()
+        if key in values:
+            lines[i] = f'{key} = "{values[key]}"'
+            seen.add(key)
+    lines += [f'{k} = "{v}"' for k, v in values.items() if k not in seen]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def launch_intent(system: System, rom: Path) -> LaunchResult:
+    """Android: hand the game to an emulator app. Returns as soon as it starts."""
+    from . import android
+
+    try:
+        spec = system.build_intent(rom)
+        cfg = spec.get("extras", {}).get("CONFIGFILE")
+        if cfg:
+            update_cfg(Path(cfg), ANDROID_RETROARCH_SETTINGS)
+        android.start(spec)
+    except Exception as e:  # noqa: BLE001 - shown to the user as a toast
+        log.warning("launch failed: %s", e)
+        return LaunchResult(False, str(e))
+    return LaunchResult(True)
+
+
 def launch(system: System, rom: Path, core_dir: str,
            joypad_indexes: list[int] | None = None,
            while_running: Callable[[], None] | None = None) -> LaunchResult:
+    if system.intent is not None:
+        return launch_intent(system, rom)
     try:
         cmd = system.build_command(rom, core_dir)
     except Exception as e:  # bad template in user config

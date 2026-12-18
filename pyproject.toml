@@ -12,7 +12,7 @@ gamedeck = "gamedeck.__main__:main"
 include = ["gamedeck*"]
 
 [tool.setuptools.package-data]
-gamedeck = ["data/*.toml", "data/fonts/*"]
+gamedeck = ["data/*.toml", "data/*.png", "data/fonts/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
