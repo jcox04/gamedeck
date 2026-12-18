@@ -45,6 +45,14 @@ ANDROID_RETROARCH_SETTINGS = {
     "input_quit_gamepad_combo": "4",
     "quit_press_twice": "false",
     "input_menu_toggle_gamepad_combo": "2",
+    # Fixed save locations so saves can be copied in and backed up:
+    # <saves>/<rom name>.srm, no per-core subfolders.
+    "savefile_directory": "/storage/emulated/0/GameDeck/saves",
+    "savestate_directory": "/storage/emulated/0/GameDeck/states",
+    "sort_savefiles_enable": "false",
+    "sort_savestates_enable": "false",
+    "sort_savefiles_by_content_enable": "false",
+    "sort_savestates_by_content_enable": "false",
 }
 
 
