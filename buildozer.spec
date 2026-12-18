@@ -6,7 +6,7 @@ version = 0.2.0
 
 source.dir = .
 source.include_exts = py,toml,ttf,png,txt
-source.exclude_dirs = tests,scripts,bin,.buildozer,.github,.venv,.git
+source.exclude_dirs = tests,scripts,android,bin,.buildozer,.github,.venv,.git
 source.exclude_patterns = README.md,pyproject.toml,buildozer.spec
 
 requirements = python3,pygame,pyjnius
@@ -28,6 +28,8 @@ android.accept_sdk_license = True
 android.sdk_path =
 android.skip_update = False
 p4a.bootstrap = sdl2
+# pygame 2.6.1 instead of p4a's stock 2.1.0 (see android/recipes/pygame).
+p4a.local_recipes = ./android/recipes
 
 [buildozer]
 log_level = 2
