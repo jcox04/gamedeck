@@ -44,7 +44,8 @@ jobs:
           path: |
             ~/.buildozer
             .buildozer
-          key: buildozer-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+          # Recipes are part of the key: p4a reuses a cached build otherwise.
+          key: buildozer-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'android/recipes/**') }}
       # Use the runner's Android SDK with pinned, stable packages. Left alone,
       # Buildozer installs the newest build-tools listed, which can be a
       # release candidate sdkmanager can't download.
