@@ -27,13 +27,21 @@ class Pygame2Recipe(CompiledComponentsPythonRecipe):
     depends = ['sdl2', 'sdl2_image', 'sdl2_mixer', 'sdl2_ttf', 'setuptools', 'jpeg', 'png']
     call_hostpython_via_targetpython = False  # Due to setuptools
     hostpython_prerequisites = ['setuptools', 'cython>=3.1']
-    patches = ['cython3.patch', 'android-simd.patch']
+    patches = ['cython3.patch']
     install_in_hostpython = False
 
     def prebuild_arch(self, arch):
         super().prebuild_arch(arch)
         with current_directory(self.get_build_dir(arch.arch)):
             setup_template = open(join("buildconfig", "Setup.Android.SDL2.in")).read()
+            # pygame 2.6.1's Android Setup omits the SIMD blitters that
+            # alphablit.c calls, so surface.so would fail to load. (Done here,
+            # not as a patch: p4a applies patches after prebuild_arch.)
+            surface = "surface src_c/surface.c"
+            assert surface in setup_template
+            setup_template = setup_template.replace(
+                surface,
+                "surface src_c/simd_blitters_sse2.c src_c/simd_blitters_avx2.c src_c/surface.c")
             env = self.get_recipe_env(arch)
             env['ANDROID_ROOT'] = join(self.ctx.ndk.sysroot, 'usr')
 
