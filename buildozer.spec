@@ -22,6 +22,11 @@ android.api = 34
 android.minapi = 26
 android.archs = arm64-v8a
 android.accept_sdk_license = True
+# Empty/False = Buildozer manages its own SDK. Listed so CI can override them
+# (APP_ANDROID_SDK_PATH, APP_ANDROID_SKIP_UPDATE): Buildozer only applies
+# environment overrides to options present in this file.
+android.sdk_path =
+android.skip_update = False
 p4a.bootstrap = sdl2
 
 [buildozer]
