@@ -45,6 +45,17 @@ jobs:
             ~/.buildozer
             .buildozer
           key: buildozer-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+      # Use the runner's Android SDK with pinned, stable packages. Left alone,
+      # Buildozer installs the newest build-tools listed, which can be a
+      # release candidate sdkmanager can't download.
+      - name: Android SDK packages
+        run: |
+          SDK="$ANDROID_HOME"
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;35.0.0" > /dev/null
+          [ -x "$SDK/tools/bin/sdkmanager" ] || ln -sfn "$SDK/cmdline-tools/latest" "$SDK/tools"
+          echo "APP_ANDROID_SDK_PATH=$SDK" >> "$GITHUB_ENV"
+          echo "APP_ANDROID_SKIP_UPDATE=True" >> "$GITHUB_ENV"
+          ls "$SDK/build-tools" "$SDK/platforms"
       - name: Build APK
         run: yes | buildozer android debug
       - uses: actions/upload-artifact@v4
