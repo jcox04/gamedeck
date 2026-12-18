@@ -1,0 +1,17 @@
+pygame 2.6.1 compiles its alpha blitters into separate SIMD sources, and
+the desktop Setup lists them for the surface module; the Android Setup was
+not updated, so surface.so fails to load with an undefined
+alphablit_alpha_sse2_* symbol. On aarch64 the SSE2 blitters build via
+sse2neon.h, and the AVX2 file compiles to stubs.
+
+--- a/buildconfig/Setup.Android.SDL2.in	2026-12-18 15:43:16.966724800 -0600
++++ b/buildconfig/Setup.Android.SDL2.in	2026-12-18 15:43:16.985789100 -0600
+@@ -51,7 +51,7 @@
+ mouse src_c/mouse.c $(SDL) $(DEBUG)
+ rect src_c/rect.c $(SDL) $(DEBUG)
+ rwobject src_c/rwobject.c $(SDL) $(DEBUG)
+-surface src_c/surface.c src_c/alphablit.c src_c/surface_fill.c $(SDL) $(DEBUG)
++surface src_c/simd_blitters_sse2.c src_c/simd_blitters_avx2.c src_c/surface.c src_c/alphablit.c src_c/surface_fill.c $(SDL) $(DEBUG)
+ surflock src_c/surflock.c $(SDL) $(DEBUG)
+ time src_c/time.c $(SDL) $(DEBUG)
+ joystick src_c/joystick.c $(SDL) $(DEBUG)
