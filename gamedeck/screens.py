@@ -127,8 +127,10 @@ class SystemScreen(Screen):
                 self.app.push(GameScreen(self.app, sys))
             else:
                 self.app.toast(f"No games yet - add files to {sys.rom_dir}")
-        elif a in (Action.MENU, Action.BACK):
+        elif a == Action.MENU:
             self.app.push(main_menu(self.app))
+        elif a == Action.BACK:
+            self.app.push(exit_menu(self.app))
         if a in (Action.LEFT, Action.RIGHT):
             self.app.state["system"] = self.current.id
 
@@ -196,7 +198,7 @@ class SystemScreen(Screen):
         f.draw(surf, meta, 8, T.CYAN, (info.centerx, info.top + 38), "midtop")
         f.draw(surf, f"{self.target % n + 1} / {n}", 8, T.DIM, (info.centerx, info.top + 54), "midtop")
         draw_hints(self, surf, [("<>", "CHOOSE", None), ("A", "OPEN", Action.ACCEPT),
-                                ("START", "MENU", Action.MENU)])
+                                ("START", "MENU", Action.MENU), ("B", "EXIT", Action.BACK)])
 
 
 # ---------------------------------------------------------------------------
@@ -740,4 +742,9 @@ def main_menu(app: "App") -> MenuScreen:
         items.append(("SHUT DOWN", lambda: app.power("shutdown")))
     items.append(("BACK", lambda: None))
     return MenuScreen(app, "MENU", items)
+
+
+def exit_menu(app: "App") -> MenuScreen:
+    """B / Back / the EXIT button on the top screen: confirm, then quit."""
+    return MenuScreen(app, "EXIT GAMEDECK?", [("EXIT", app.quit), ("CANCEL", lambda: None)])
 

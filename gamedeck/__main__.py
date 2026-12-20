@@ -65,6 +65,10 @@ def main(argv: list[str] | None = None) -> int:
     from .app import App
 
     App(settings, windowed=args.windowed).run()
+    if config.IS_ANDROID:
+        from . import android
+
+        android.exit_app()
     return 0
 
 

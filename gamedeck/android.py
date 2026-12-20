@@ -7,6 +7,7 @@ org.kivy.android.PythonActivity.
 from __future__ import annotations
 
 import logging
+import os
 from typing import Any
 
 from jnius import JavaException, autoclass  # type: ignore[import-not-found]
@@ -28,6 +29,16 @@ def setup() -> None:
     StrictMode = autoclass("android.os.StrictMode")
     Builder = autoclass("android.os.StrictMode$VmPolicy$Builder")
     StrictMode.setVmPolicy(Builder().build())
+
+
+def exit_app() -> None:
+    """Close GameDeck for real: leaving Python's main alone can leave the
+    activity on a black screen, and the process alive in recents."""
+    logging.shutdown()
+    try:
+        _activity().finishAndRemoveTask()
+    finally:
+        os._exit(0)
 
 
 def has_storage_access() -> bool:

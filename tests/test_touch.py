@@ -121,3 +121,16 @@ def test_menu_tap_item(app):
     exit_rect = menu.hits[1][0]
     tap(app, exit_rect.center)
     assert not app.running
+
+
+def test_exit_button_confirms(app):
+    step(app)
+    exit_hint = next(r for r, a in app.hint_rects if a == Action.BACK)
+    tap(app, exit_hint.center)
+    confirm = app.stack[-1]
+    assert isinstance(confirm, MenuScreen) and confirm.title == "EXIT GAMEDECK?"
+    tap(app, confirm.hits[1][0].center)  # CANCEL
+    assert app.running and isinstance(app.stack[-1], SystemScreen)
+    app.dispatch(Action.BACK)
+    app.dispatch(Action.ACCEPT)  # EXIT is preselected
+    assert not app.running
