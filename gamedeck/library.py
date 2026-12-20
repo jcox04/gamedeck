@@ -26,6 +26,12 @@ class Game:
         return self.title.casefold()
 
     @property
+    def order(self) -> tuple:
+        """Sort key with numbers compared as numbers: Mega Man 2 < Mega Man 10."""
+        return tuple((0, int(t), "") if t.isdigit() else (1, 0, t)
+                     for t in re.split(r"(\d+)", self.sort_key) if t)
+
+    @property
     def letter(self) -> str:
         c = self.title[:1].upper()
         return c if c.isalpha() else "#"
@@ -102,7 +108,7 @@ def scan_system(system: System) -> list[Game]:
     games = [
         Game(g.path, g.path.stem) if counts[g.sort_key] > 1 else g for g in games
     ]
-    games.sort(key=lambda g: (g.sort_key, str(g.path)))
+    games.sort(key=lambda g: (g.order, str(g.path)))
     return games
 
 

@@ -672,7 +672,8 @@ class PlayerScreen(Screen):
                 f.draw(surf, "--", 8, T.DIM, (r.centerx, r.top + 58), "midtop")
 
         if not devices:
-            msg = "NO CONTROLLERS FOUND - ENTER PLAYS WITH KEYBOARD"
+            msg = ("NO CONTROLLERS - PLAY WITH TOUCH CONTROLS" if IS_ANDROID
+                   else "NO CONTROLLERS FOUND - ENTER PLAYS WITH KEYBOARD")
         elif not self.slots:
             msg = "START NOW = CONTROLLERS IN DEFAULT ORDER"
         else:

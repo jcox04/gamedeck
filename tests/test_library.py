@@ -59,3 +59,10 @@ def test_psp_eboot_named_after_folder(tmp_path):
     (tmp_path / "Other Game.pbp").touch()
     games = scan_system(make_system(tmp_path, [".pbp"]))
     assert [g.title for g in games] == ["CrossCraft-Classic", "Other Game"]
+
+
+def test_numbers_sort_naturally(tmp_path):
+    from gamedeck.library import Game
+    names = ["Mega Man 10", "Mega Man 2", "Mega Man", "Mega Man 3"]
+    games = sorted((Game(tmp_path / n, n) for n in names), key=lambda g: g.order)
+    assert [g.title for g in games] == ["Mega Man", "Mega Man 2", "Mega Man 3", "Mega Man 10"]
